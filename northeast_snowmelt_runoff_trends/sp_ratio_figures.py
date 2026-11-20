@@ -43,6 +43,7 @@ Run with: python figures_sp_ratio_overview.py
 """
 
 import logging
+import sys
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FormatStrFormatter
@@ -287,7 +288,13 @@ def build_future_grid_figure(ne_borders, window, vmax, period_panels):
 
 def main():
     ne_borders = _load_ne_state_outlines()
-    for window in WINDOWS:
+    # Optional: name windows on the command line to run only those, e.g.
+    #   python sp_ratio_figures.py winter
+    windows = sys.argv[1:] or WINDOWS
+    bad = [w for w in windows if w not in WINDOW_LABELS]
+    if bad:
+        raise SystemExit(f"Unknown window(s) {bad}; choose from {WINDOWS}")
+    for window in windows:
         log.info(f"\n{'=' * 60}\nWINDOW: {WINDOW_LABELS[window]}\n{'=' * 60}")
         vmax = build_historical_figure(ne_borders, window)
         mid_panels = build_future_period_figure("mid_century", "Mid-Century (2040-2070)", ne_borders, window, vmax)
