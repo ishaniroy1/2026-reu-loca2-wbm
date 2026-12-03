@@ -1,37 +1,12 @@
 """
 sp_ratio_future_timeseries.py
-==============================
-Northeast-region S/P ratio (snow / total precip) timeseries, 2015-2100,
-under all three SSP scenarios -- structured to match the existing
-future_timeseries_plot.py (temp/precip) script: thin individual-model
-trendlines per scenario, a bolder multi-model ensemble mean line per
-scenario, and era shading (early/mid/late century).
+Northeast-region water-year S/P ratio (snow / total precip), 1980-2100, under
+three SSP scenarios: bold ensemble-mean line per scenario, thin per-model lines
+for spread. There is no observed S/P dataset, so the historical line is the
+GCM/WBM-driven ensemble (not observations) and bridges into the future runs.
 
-IMPORTANT DIFFERENCE FROM future_timeseries_plot.py: that script bridges
-from Livneh OBSERVATIONS into the future ensembles, because airTmax/airTmin/
-precip all have an independent observational record to bias-check against.
-S/P ratio does NOT -- there's no independent observed snow/precip-ratio
-dataset here, only what WBM produces from each GCM's own output. So instead
-of an obs line, this script bridges from the GCM-DRIVEN HISTORICAL ENSEMBLE
-(1980-2014, same models/weighting convention as the future ensembles, shown
-with its own thin per-model lines + bold mean, explicitly labeled as model-
-driven rather than "observations").
-
-S/P ratio is computed water-year by water-year (Oct-Sep, labeled by the
-ending/Sep year -- same convention as the rest of the project):
-  1. spatial-mean monthly precip and snowFall over the Northeast, per model
-  2. summed into water-year totals (sum first, then ratio -- NOT an average
-     of monthly ratios, which would be dominated by near-zero-precip months)
-  3. ratio = water-year snow sum / water-year precip sum
-A water-year bin is kept only if all 12 of its months are present (drops
-the always-partial year at each end of a model's record).
-
-POSTER VERSION: all text sizes and line widths enlarged for legibility on a
-36x44 in scientific poster. Legend moved below the axes so the larger text
-doesn't cover the data or the era labels. Tweak the FONT_* constants below
-if you need to scale text up or down further.
-
-Run with: python sp_ratio_future_timeseries.py
+Water year = Oct-Sep, labeled by ending year. Totals are summed first, then
+ratioed (snow sum / precip sum); only years with all 12 months are kept.
 """
 
 import os
@@ -43,8 +18,6 @@ import matplotlib.pyplot as plt
 import geopandas as gpd
 import regionmask
 
-# paths (same layout/convention as future_timeseries_plot.py and the bias
-# map scripts -- historical and future runs live in sibling directories)
 MODEL_DIR_HIST = "/net/nfs/echo/ankaa/LOCA2-WBM_output/LOCA2-WBM_historical"
 MODEL_DIR_FUT = "/net/nfs/echo/ankaa/LOCA2-WBM_output/LOCA2-WBM_future"
 OUTPUT_DIR = os.path.expanduser("~/LOCA2-WBM_code/northeast_snowmelt_runoff_trends/outputs")
@@ -53,14 +26,13 @@ SHAPEFILE_PATH = os.path.expanduser(
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-# ---- poster text sizing (points, at the figure's native 14 in width) ----
+# poster text sizes (points) and line widths
 FONT_TITLE = 24
 FONT_AXIS_LABEL = 22
 FONT_TICK = 20
-FONT_LEGEND = 18
+FONT_LEGEND = 15
 FONT_ERA = 19
 
-# line widths (bumped up so they hold up at poster scale)
 LW_ENSEMBLE_HIST = 4.0
 LW_ENSEMBLE_FUT = 3.5
 LW_MODEL = 0.9
@@ -73,7 +45,6 @@ plt.rcParams.update({
     'ytick.major.size': 8,
 })
 
-# region setup
 nca_ne_states = ['ME', 'NH', 'VT', 'MA', 'RI',
                  'CT', 'NY', 'NJ', 'PA', 'DE', 'MD', 'WV']
 states_gdf = gpd.read_file(SHAPEFILE_PATH)
@@ -82,7 +53,6 @@ northeast_gdf = states_gdf[states_gdf['STUSPS'].isin(nca_ne_states)]
 VAR_PRECIP = "precip"
 VAR_SNOW = "snowFall"
 
-# set up 3 scenarios 
 scenarios = {
     'ssp245': {'label': 'SSP2-4.5 (Middle of the Road)', 'color': 'darkorange'},
     'ssp370': {'label': 'SSP3-7.0 (Regional Rivalry)', 'color': 'purple'},
@@ -93,12 +63,8 @@ HIST_COLOR = 'black'
 
 
 def model_water_year_sp_ratio(folder, ne_gdf):
-    """
-    One model run's Northeast-averaged water-year S/P ratio series.
-    Returns (years, ratio_values) as numpy arrays, years labeled by the
-    ending (Sep) calendar year of each water year -- or None if this run
-    doesn't have both monthly precip and snowFall output.
-    """
+    """One model's Northeast-averaged water-year S/P ratio.
+    Returns (years, ratio) or None if precip/snowFall output is missing."""
     precip_pattern = os.path.join(folder, "monthly", VAR_PRECIP, "wbm_*.nc")
     snow_pattern = os.path.join(folder, "monthly", VAR_SNOW, "wbm_*.nc")
 
@@ -113,20 +79,12 @@ def model_water_year_sp_ratio(folder, ne_gdf):
         s_mask = regionmask.mask_3D_geopandas(
             ne_gdf, snow_ds['lon'], snow_ds['lat']).any(dim='region')
 
-        # spatial mean (mm/day rate) -> approximate monthly total, same
-        # *30.5 convention used in future_timeseries_plot.py
+        # mm/day rate -> approximate monthly total (same *30.5 as the temp/precip script)
         precip_spatial = precip_ds[VAR_PRECIP].where(p_mask).mean(dim=['lat', 'lon']) * 30.5
         snow_spatial = snow_ds[VAR_SNOW].where(s_mask).mean(dim=['lat', 'lon']) * 30.5
 
-        # water-year (Oct-Sep) sums: a YS-OCT-anchored annual bin starting
-        # October of calendar year X covers Oct(X)-Sep(X+1) -- i.e. water
-        # year X+1 under the ending-year labeling convention used
-        # throughout this project. (YS-OCT is the modern pandas/xarray
-        # alias; older versions call this AS-OCT -- same meaning.)
-        # .load() precip_counts eagerly BEFORE building the boolean mask --
-        # dask refuses boolean/drop-indexing with a still-lazy indexer, so
-        # `complete` has to be a plain in-memory array before it's used
-        # below in .where(complete, drop=True)
+        # YS-OCT bins starting Oct of year X = water year X+1.
+        # precip_counts is loaded first: dask can't boolean-index with a lazy mask.
         precip_counts = precip_spatial.resample(time='YS-OCT').count().load()
         precip_wy = precip_spatial.resample(time='YS-OCT').sum()
         snow_wy = snow_spatial.resample(time='YS-OCT').sum()
@@ -144,10 +102,7 @@ def model_water_year_sp_ratio(folder, ne_gdf):
 
 
 def ensemble_series(folders, ne_gdf, tag=""):
-    """Compute each model's water-year S/P ratio series, align them on
-    year (outer join -- a model missing a given year just contributes NaN
-    there, which .mean(skipna=True) ignores), and return
-    (per_model_dict[name] -> pd.Series, ensemble pd.Series)."""
+    """Per-model series (dict of pd.Series) and their ensemble mean."""
     per_model = {}
     for folder in folders:
         name = os.path.basename(folder).split('_')[0]
@@ -165,8 +120,7 @@ def ensemble_series(folders, ne_gdf, tag=""):
         return per_model, pd.Series(dtype=float)
 
     df = pd.DataFrame(per_model)
-    ensemble = df.mean(axis=1, skipna=True)
-    return per_model, ensemble
+    return per_model, df.mean(axis=1, skipna=True)
 
 
 print("Computing Northeast historical (GCM-driven) ensemble S/P ratio, 1980-2014...")
@@ -209,14 +163,15 @@ for ssp_key, ssp_info in scenarios.items():
         values_connected = np.concatenate([[bridge_value], values_connected])
 
     ax.plot(years_connected, values_connected, color=ssp_info['color'],
-            linewidth=LW_ENSEMBLE_FUT, zorder=3,
-            label=f"{ssp_info['label']}")
+            linewidth=LW_ENSEMBLE_FUT, zorder=3, label=ssp_info['label'])
 
 # era shading
 ax.axvspan(2015, 2040, color='royalblue', alpha=0.03)
 ax.axvspan(2041, 2070, color='darkorange', alpha=0.03)
 ax.axvspan(2071, 2100, color='crimson', alpha=0.03)
 
+# no horizontal padding: x-axis runs exactly from first to last data year
+ax.margins(x=0)
 ax.autoscale_view()
 y_lo, y_hi = ax.get_ylim()
 y_text_pos = y_lo + (y_hi - y_lo) * 0.97
@@ -237,9 +192,6 @@ ax.tick_params(axis='both', which='major', labelsize=FONT_TICK)
 
 ax.grid(True, linestyle=':', alpha=0.5)
 
-# legend inside the axes, bottom-left corner (the S/P ratio starts high and
-# declines, so the early-year/low-ratio corner is normally empty). Same
-# font size as before.
 ax.legend(loc='lower left', framealpha=0.9, fontsize=FONT_LEGEND, handlelength=2.5)
 plt.tight_layout()
 

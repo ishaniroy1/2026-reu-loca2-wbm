@@ -51,9 +51,9 @@ scenarios = {
 
 # project variable -> (Livneh key, panel title, y-axis label)
 var_mapping = {
-    'airTmax': ('Tmax', '(a) Maximum Temperature (Tmax)', 'Temperature (°C)'),
-    'airTmin': ('Tmin', '(b) Minimum Temperature (Tmin)', 'Temperature (°C)'),
-    'precip': ('Prec', '(c) Precipitation', 'Precipitation (mm/month)'),
+    'airTmax': ('Tmax', 'Maximum Temperature (Tmax)', 'Temperature (°C)'),
+    'airTmin': ('Tmin', 'Minimum Temperature (Tmin)', 'Temperature (°C)'),
+    'precip': ('Prec', 'Precipitation', 'Precipitation (mm/month)'),
 }
 
 fig, axes = plt.subplots(len(var_mapping), 1, figsize=(14, 20), sharex=True)
@@ -180,8 +180,10 @@ ax_top.text(2085, y_text_pos, 'Late-Century\n(2071-2100)', ha='center',
 axes[-1].set_xlabel("Year", fontsize=FONT_AXIS_LABEL)
 
 fig.suptitle("Northeast Region Future Projections (2015-2100)",
-             fontsize=FONT_SUPTITLE, fontweight='bold')
-fig.tight_layout()
+             fontsize=FONT_SUPTITLE, fontweight='bold', y=0.995)
+# rect reserves a strip at the top for the suptitle so it sits clear of the
+# first panel's title
+fig.tight_layout(rect=(0, 0, 1, 0.965))
 
 # one shared legend, below the bottom panel (every panel plots the same
 # observation + scenario entries, so the top panel's handles represent all)
