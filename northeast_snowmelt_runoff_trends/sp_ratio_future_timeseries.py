@@ -181,7 +181,7 @@ if not hist_ensemble.empty:
                 linewidth=LW_MODEL, alpha=0.25, zorder=1, label='_nolegend_')
     ax.plot(hist_ensemble.index, hist_ensemble.values, color=HIST_COLOR,
             linewidth=LW_ENSEMBLE_HIST, zorder=3,
-            label=f'Historical Ensemble, GCM-driven ({len(hist_per_model)} models, 1980-2014)')
+            label='Historical Ensemble (GCM-driven)')
     bridge_year = int(hist_ensemble.index[-1])
     bridge_value = float(hist_ensemble.values[-1])
 else:
@@ -237,10 +237,10 @@ ax.tick_params(axis='both', which='major', labelsize=FONT_TICK)
 
 ax.grid(True, linestyle=':', alpha=0.5)
 
-# legend below the axes (2 columns) so large text doesn't cover the data
-# or the era labels
-ax.legend(loc='upper center', bbox_to_anchor=(0.5, -0.14), ncol=2,
-          framealpha=0.9, fontsize=FONT_LEGEND, handlelength=2.5)
+# legend inside the axes, bottom-left corner (the S/P ratio starts high and
+# declines, so the early-year/low-ratio corner is normally empty). Same
+# font size as before.
+ax.legend(loc='lower left', framealpha=0.9, fontsize=FONT_LEGEND, handlelength=2.5)
 plt.tight_layout()
 
 output_plot = os.path.join(OUTPUT_DIR, "sp_ratio_future_timeseries.png")

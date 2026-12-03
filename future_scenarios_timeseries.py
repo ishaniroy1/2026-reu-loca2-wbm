@@ -15,6 +15,27 @@ SHAPEFILE_PATH = os.path.expanduser(
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+# ---- poster text sizing (points, at the figure's native 14 in width) ----
+FONT_SUPTITLE = 26
+FONT_PANEL_TITLE = 24
+FONT_AXIS_LABEL = 22
+FONT_TICK = 20
+FONT_LEGEND = 18
+FONT_ERA = 19
+
+# line widths (bumped up so they hold up at poster scale)
+LW_OBS = 4.0
+LW_ENSEMBLE = 3.5
+LW_MODEL = 0.9
+
+plt.rcParams.update({
+    'axes.linewidth': 1.8,
+    'xtick.major.width': 1.8,
+    'ytick.major.width': 1.8,
+    'xtick.major.size': 8,
+    'ytick.major.size': 8,
+})
+
 # region setup
 nca_ne_states = ['ME', 'NH', 'VT', 'MA', 'RI',
                  'CT', 'NY', 'NJ', 'PA', 'DE', 'MD', 'WV']
@@ -28,17 +49,17 @@ scenarios = {
     'ssp585': {'label': 'SSP5-8.5 (Fossil-fueled Development)', 'color': 'crimson'}
 }
 
-# mapping project variables to CDO processed Livneh keys
+# project variable -> (Livneh key, panel title, y-axis label)
 var_mapping = {
-    'airTmax': 'Tmax',
-    'airTmin': 'Tmin',
-    'precip': 'Prec',
+    'airTmax': ('Tmax', '(a) Maximum Temperature (Tmax)', 'Temperature (°C)'),
+    'airTmin': ('Tmin', '(b) Minimum Temperature (Tmin)', 'Temperature (°C)'),
+    'precip': ('Prec', '(c) Precipitation', 'Precipitation (mm/month)'),
 }
 
-for model_var, livneh_var in var_mapping.items():
-    print(f"\nProcessing Future Timeseries for {model_var}")
+fig, axes = plt.subplots(len(var_mapping), 1, figsize=(14, 20), sharex=True)
 
-    fig, ax = plt.subplots(figsize=(14, 6.5))
+for ax, (model_var, (livneh_var, panel_title, unit_label)) in zip(axes, var_mapping.items()):
+    print(f"\nProcessing Future Timeseries for {model_var}")
 
     # process livneh observations
     with xr.open_dataset(LIVNEH_REF) as obs_ds:
@@ -50,7 +71,7 @@ for model_var, livneh_var in var_mapping.items():
         obs_annual = obs_ts.resample(time='1YS').mean()
 
         ax.plot(obs_annual['time'].dt.year, obs_annual.values, color='black',
-                linewidth=2.5, label='Livneh Observations (1980-2014)', zorder=4)
+                linewidth=LW_OBS, label='Livneh Observations (1980-2014)', zorder=4)
 
         # use last obs point to bridge year gap
         obs_bridge_year = int(obs_annual['time'].dt.year.values[-1])
@@ -76,7 +97,7 @@ for model_var, livneh_var in var_mapping.items():
                 continue
 
             try:
-                with xr.open_mfdataset(model_pattern, combine='by_coords') as model_ds:
+                with xr.open_mfdataset(model_pattern, combine='by_coords', data_vars='all') as model_ds:
                     # slice time
                     model_trimmed = model_ds[model_var].sel(
                         time=slice('2015-01-01', '2100-12-31'))
@@ -112,7 +133,7 @@ for model_var, livneh_var in var_mapping.items():
             mean_connected = np.concatenate(
                 [[obs_bridge_value], ensemble_mean.values])
 
-            # plot thin individual model trendlines for this scenario
+            # thin individual model lines show the cross-model variation
             for model_name, model_series in all_model_series:
                 model_years = model_series['time'].dt.year
                 model_years_connected = np.concatenate(
@@ -120,58 +141,56 @@ for model_var, livneh_var in var_mapping.items():
                 model_values_connected = np.concatenate(
                     [[obs_bridge_value], model_series.values])
                 ax.plot(model_years_connected, model_values_connected,
-                        color=ssp_info['color'], linewidth=0.6, alpha=0.35,
+                        color=ssp_info['color'], linewidth=LW_MODEL, alpha=0.35,
                         zorder=1, label='_nolegend_')
 
-            # plot scenario multi-model average trendline
+            # bold scenario multi-model average trendline
             ax.plot(years_connected, mean_connected,
-                    color=ssp_info['color'], linewidth=2.5, label=ssp_info['label'],
-                    zorder=3)
-
-            # shade the spread representing cross-model variation bounds
-            ensemble_annual = ensemble_ds.resample(time='1YS').mean()
-            ensemble_min = ensemble_annual.min(dim='model').values.flatten()
-            ensemble_max = ensemble_annual.max(
-                dim='model').values.flatten()
-
-            # prepend obs value for spread too (zero spread at the bridge point)
-            min_connected = np.concatenate([[obs_bridge_value], ensemble_min])
-            max_connected = np.concatenate([[obs_bridge_value], ensemble_max])
-
-            ax.fill_between(years_connected, min_connected,
-                            max_connected, color=ssp_info['color'], alpha=0.10)
+                    color=ssp_info['color'], linewidth=LW_ENSEMBLE,
+                    label=ssp_info['label'], zorder=3)
 
     # era shading
     ax.axvspan(2015, 2040, color='royalblue', alpha=0.03)
     ax.axvspan(2041, 2070, color='darkorange', alpha=0.03)
     ax.axvspan(2071, 2100, color='crimson', alpha=0.03)
 
-    # indicators
-    ax.autoscale_view()
-    y_lo, y_hi = ax.get_ylim()
-    y_text_pos = y_lo + (y_hi - y_lo) * 0.92
-
-    ax.text(2027, y_text_pos, 'Early-Century\n(2015-2040)', ha='center',
-            va='top', fontsize=9, style='italic', color='navy')
-    ax.text(2055, y_text_pos, 'Mid-Century\n(2041-2070)', ha='center',
-            va='top', fontsize=9, style='italic', color='darkgoldenrod')
-    ax.text(2085, y_text_pos, 'Late-Century\n(2071-2100)', ha='center',
-            va='top', fontsize=9, style='italic', color='darkred')
-
-    # figure labels
-    unit_label = "Precipitation (mm/month)" if model_var == 'precip' else "Temperature (°C)"
-    ax.set_ylabel(unit_label, fontsize=12)
-    ax.set_xlabel("Year", fontsize=12)
-    ax.set_title(
-        f"Northeast Region Future Projections (2015-2100): {model_var}", fontsize=14, fontweight='bold')
-
+    ax.set_ylabel(unit_label, fontsize=FONT_AXIS_LABEL)
+    ax.set_title(panel_title, fontsize=FONT_PANEL_TITLE,
+                 fontweight='bold', loc='left', pad=10)
+    ax.tick_params(axis='both', which='major', labelsize=FONT_TICK)
     ax.grid(True, linestyle=':', alpha=0.5)
-    ax.legend(loc='upper left', framealpha=0.9, fontsize=9)
-    plt.tight_layout()
 
-    output_plot = os.path.join(
-        OUTPUT_DIR, f"{model_var}_future_timeseries.png")
-    plt.savefig(output_plot, dpi=300)
-    plt.close()
+# era labels on the top panel only (shading carries through all three);
+# placed after plotting so the y-limits are final
+ax_top = axes[0]
+ax_top.autoscale_view()
+y_lo, y_hi = ax_top.get_ylim()
+# leave headroom above the data for the era labels
+ax_top.set_ylim(y_lo, y_hi + (y_hi - y_lo) * 0.18)
+y_lo, y_hi = ax_top.get_ylim()
+y_text_pos = y_lo + (y_hi - y_lo) * 0.98
 
-    print(f"Completed plot written to {output_plot}")
+ax_top.text(2027, y_text_pos, 'Early-Century\n(2015-2040)', ha='center',
+            va='top', fontsize=FONT_ERA, style='italic', color='navy')
+ax_top.text(2055, y_text_pos, 'Mid-Century\n(2041-2070)', ha='center',
+            va='top', fontsize=FONT_ERA, style='italic', color='darkgoldenrod')
+ax_top.text(2085, y_text_pos, 'Late-Century\n(2071-2100)', ha='center',
+            va='top', fontsize=FONT_ERA, style='italic', color='darkred')
+
+axes[-1].set_xlabel("Year", fontsize=FONT_AXIS_LABEL)
+
+fig.suptitle("Northeast Region Future Projections (2015-2100)",
+             fontsize=FONT_SUPTITLE, fontweight='bold')
+fig.tight_layout()
+
+# one shared legend, below the bottom panel (every panel plots the same
+# observation + scenario entries, so the top panel's handles represent all)
+handles, labels = axes[0].get_legend_handles_labels()
+fig.legend(handles, labels, loc='upper center', bbox_to_anchor=(0.5, 0.0),
+           ncol=2, framealpha=0.9, fontsize=FONT_LEGEND, handlelength=2.5)
+
+output_plot = os.path.join(OUTPUT_DIR, "future_timeseries_combined.png")
+fig.savefig(output_plot, dpi=300, bbox_inches='tight')
+plt.close(fig)
+
+print(f"Completed plot written to {output_plot}")
