@@ -163,6 +163,9 @@ for ax, (model_var, (livneh_var, panel_title, unit_label)) in zip(axes, var_mapp
 # era labels on the top panel only (shading carries through all three);
 # placed after plotting so the y-limits are final
 ax_top = axes[0]
+# no horizontal padding: x-axis runs exactly from 1980 to 2100
+for a in axes:
+    a.margins(x=0)
 ax_top.autoscale_view()
 y_lo, y_hi = ax_top.get_ylim()
 # leave headroom above the data for the era labels
@@ -180,10 +183,10 @@ ax_top.text(2085, y_text_pos, 'Late-Century\n(2071-2100)', ha='center',
 axes[-1].set_xlabel("Year", fontsize=FONT_AXIS_LABEL)
 
 fig.suptitle("Northeast Region Future Projections (2015-2100)",
-             fontsize=FONT_SUPTITLE, fontweight='bold', y=0.995)
+             fontsize=FONT_SUPTITLE, fontweight='bold', y=0.998)
 # rect reserves a strip at the top for the suptitle so it sits clear of the
 # first panel's title
-fig.tight_layout(rect=(0, 0, 1, 0.965))
+fig.tight_layout(rect=(0, 0, 1, 0.975))
 
 # one shared legend, below the bottom panel (every panel plots the same
 # observation + scenario entries, so the top panel's handles represent all)
