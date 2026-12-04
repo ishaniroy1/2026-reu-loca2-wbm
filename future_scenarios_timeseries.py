@@ -186,7 +186,7 @@ fig.suptitle("Northeast Region Future Projections (2015-2100)",
              fontsize=FONT_SUPTITLE, fontweight='bold', y=0.998)
 # rect reserves a strip at the top for the suptitle so it sits clear of the
 # first panel's title
-fig.tight_layout(rect=(0, 0, 1, 0.975))
+fig.tight_layout(rect=(0, 0, 1, 0.4))
 
 # one shared legend, below the bottom panel (every panel plots the same
 # observation + scenario entries, so the top panel's handles represent all)
